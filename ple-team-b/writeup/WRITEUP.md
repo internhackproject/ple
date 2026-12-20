@@ -1,10 +1,12 @@
-# <Title> — Team B
+# Multi-Role Plan–Execute–Review Harness for Physical Engineering — Team B
 
 **Repo:** <GitHub URL> · **Commit:** `<40-char SHA>` · **Model:** `google-cloud/<id>` · **Judge:** <judge model>
 
 <!-- Total ≤ 2,000 words. Each section has one owner; keep to its word budget. -->
 
 ## Headline (~100 words) — owner: Sumit (P2)
+
+Team B (`ple-team-b`) pairs our shared `ple-core` engineering harness with a four-stage **Auto-Recon → Read-Only Planner → Script-First Executor → Independent Fresh-Context Reviewer** strategy. Rather than relying on a single long context that accumulates exploration noise and self-confirmation bias, we isolate read-only planning and peer review in separate conversations while reserving time (`PLE_CHECK_SHARE=0.25`) for verification and targeted fixes. Deterministic deliverable checks, `.zip` archive validation, and Python-backed unit calculations target PLE's hard-constraint gate (`G = 1` in `s = 0.4p + 0.6 G O'`). On `[TBD: final model]`, Team B achieves `[TBD: X.XXX mean score across 29 dev tasks]` (`[TBD: avg tokens/task]`, `[TBD: avg min/task]`).
 
 ## Architecture + Fig 1 (~250 words) — owner: Aalikhya (P9)
 
@@ -36,8 +38,18 @@ Ultimately, the agent provides a repeatable, tool-assisted workflow that can red
 
 ## Cross-model comparison (~250 words) — owner: Sumit (P2)
 
+To separate harness gains from model capability, we evaluate candidate Google-sponsored models from `docs/models.md` under a controlled protocol: identical `ple-team-b` Strategy B harness (`PLE_ENABLE_RECON=1`, `PLE_ENABLE_PLANNER=1`, `PLE_ENABLE_REVIEWER=1`, `PLE_VERIFY_ROUNDS=2`), pinned `ple-core` commit, fixed dev-task subset, and fixed LLM judge—varying only `model_api`. All provider-specific quirks are handled centrally in `ple_core/model_client.py` (explicit ephemeral prompt-cache breakpoints and no forced `tool_choice` for Claude; `reasoning_effort="high"` rather than `"max"` for Gemini), keeping `harness.py` model-agnostic and avoiding HTTP `400` harness failures.
+
 | Model | Dev score | Tokens / task | Minutes / task |
 |---|---|---|---|
+| `google-cloud/gemini-3.8-flash` | TBD | TBD | TBD |
+| `google-cloud/gemini-3.1-pro-preview` | TBD | TBD | TBD |
+| `google-cloud/gemini-4-argon` | TBD | TBD | TBD |
+| `google-cloud/claude-opus-5-5` | TBD | TBD | TBD |
+
+*Note: Non-submittable `gemini-3.5-flash-lite` (Google AI Studio) is used only for low-cost local smoke tests and is excluded from the submission table.*
+
+**Selection criterion:** We select the final model for `submission.yaml` by prioritizing hard-constraint pass rate and mean dev score within the 6-hour per-task clock, using tokens per task and wall-clock minutes as efficiency tie-breakers once quality saturates. Final comparison findings and trade-offs will be filled in here after VM runs complete (`[TBD: summary of winning model vs. runners-up]`).
 
 ## Efficiency + Fig 2 (~300 words) — owner: Ishika (P6)
 
