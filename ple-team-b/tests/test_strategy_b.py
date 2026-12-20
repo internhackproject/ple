@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 import pathlib
 import shutil
 import socket
@@ -424,6 +425,15 @@ def test_solve_in_process_scripted_toy_task(tmp_path, monkeypatch):
   monkeypatch.setenv("PLE_ENABLE_PLANNER", "1")
   monkeypatch.setenv("PLE_ENABLE_REVIEWER", "1")
   monkeypatch.setenv("PLE_VERIFY_ROUNDS", "1")
+
+  if os.name == "nt":
+    # On Windows, Git Bash often resolves `python3` to the Microsoft Store stub.
+    shim_dir = tmp_path / "_bin"
+    shim_dir.mkdir(exist_ok=True)
+    exe_posix = pathlib.Path(sys.executable).as_posix()
+    shim = shim_dir / "python3"
+    shim.write_text(f'#!/bin/sh\nexec "{exe_posix}" "$@"\n', encoding="utf-8")
+    monkeypatch.setenv("PATH", f"{shim_dir}{os.pathsep}{os.environ.get('PATH', '')}")
 
   shutil.copytree(CORE / "examples/toy_task/app", tmp_path / "app")
   bridge = LocalBridge(
