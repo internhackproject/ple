@@ -117,6 +117,29 @@ def _pin_context(ctx: Any, key: str, text: str) -> bool:
   return False
 
 
+def _pin_note(ctx: Any, text: str) -> bool:
+  """Appends a note to P6 `Context.pin_note` if available; returns True if pinned."""
+  cleaned = (text or "").strip()
+  if not cleaned:
+    return False
+  adder = getattr(ctx, "pin_note", None)
+  if callable(adder):
+    adder(cleaned)
+    return True
+  return False
+
+
+def _usage_summary(budget: Any) -> str:
+  """Formats cumulative P6 token usage from `budget` when tracked."""
+  calls = getattr(budget, "calls", 0)
+  if calls > 0 and hasattr(budget, "input_tokens"):
+    return (
+        f"tokens(in={budget.input_tokens}, out={budget.output_tokens}, "
+        f"cached={getattr(budget, 'cached_tokens', 0)}, calls={calls})"
+    )
+  return ""
+
+
 def _make_phase_budget(
     base_budget: Budget,
     session: Any,
@@ -269,6 +292,65 @@ class _ReadOnlyToolbox:
     if name in READ_ONLY_BLOCKED_TOOLS:
       return "error: write tools are disabled during this read-only phase", canonical
     return await self._toolbox.call(name, arguments)
+
+
+class _TrackedModel:
+  """Forwards `reply.usage` to P6 `Budget.record_usage` when available."""
+
+  def __init__(self, model: Any, budget: Any):
+    self._model = model
+    self._budget = budget
+
+  def __getattr__(self, name: str) -> Any:
+    return getattr(self._model, name)
+
+  async def chat(
+      self,
+      bridge: Any,
+      messages: list[dict[str, Any]],
+      tools: list[dict[str, Any]] | None = None,
+      tool_choice: str = "auto",
+      timeout_sec: float | None = None,
+  ) -> Any:
+    reply = await self._model.chat(
+        bridge,
+        messages,
+        tools=tools,
+        tool_choice=tool_choice,
+        timeout_sec=timeout_sec,
+    )
+    recorder = getattr(self._budget, "record_usage", None)
+    if getattr(reply, "usage", None) and callable(recorder):
+      recorder(reply.usage)
+    return reply
+
+
+class _TrackedToolbox:
+  """Forwards tool calls to P6 `Budget.record_call` and appends stall nudges."""
+
+  def __init__(self, toolbox: Any, budget: Any):
+    self._toolbox = toolbox
+    self._budget = budget
+
+  @property
+  def specs(self) -> list[dict[str, Any]]:
+    return self._toolbox.specs
+
+  @property
+  def written(self) -> list[str]:
+    return self._toolbox.written
+
+  def prompt_section(self) -> str:
+    return self._toolbox.prompt_section()
+
+  async def call(self, name: str, arguments: str | None) -> tuple[str, str]:
+    content, canonical = await self._toolbox.call(name, arguments)
+    recorder = getattr(self._budget, "record_call", None)
+    if callable(recorder):
+      nudge = recorder(name, canonical, content)
+      if nudge:
+        content += nudge
+    return content, canonical
 
 
 class _PhaseBudget(Budget):
@@ -622,12 +704,16 @@ async def solve(session: Any) -> str:
     await session.log("stage 1: planner (read-only)")
     plan = await run_loop(
         _PhaseBridge(session, update_final_message=True),
-        model,
+        _TrackedModel(model, plan_budget),
         plan_ctx,
         plan_budget,
-        ro_toolbox,
+        _TrackedToolbox(ro_toolbox, plan_budget),
     )
-    await session.log(f"planner finished: {len(plan)} chars, {plan_budget.turns} turn(s)")
+    plan_usage = _usage_summary(plan_budget)
+    await session.log(
+        f"planner finished: {len(plan)} chars, {plan_budget.turns} turn(s)"
+        + (f", {plan_usage}" if plan_usage else "")
+    )
 
   # Stage 2: Executor (fresh context seeded with recon + deliverables + plan)
   exec_ctx = Context(
@@ -676,12 +762,16 @@ async def solve(session: Any) -> str:
   await session.log("stage 2: executor")
   final = await run_loop(
       _PhaseBridge(session, update_final_message=True),
-      model,
+      _TrackedModel(model, exec_budget),
       exec_ctx,
       exec_budget,
-      toolbox,
+      _TrackedToolbox(toolbox, exec_budget),
   )
-  await session.log(f"executor finished: {exec_budget.turns} turn(s)")
+  exec_usage = _usage_summary(exec_budget)
+  await session.log(
+      f"executor finished: {exec_budget.turns} turn(s)"
+      + (f", {exec_usage}" if exec_usage else "")
+  )
 
   # Stage 3 & 4: Deterministic + ZIP Integrity + Independent Reviewer + Targeted Fix Loop
   for n in range(verify_rounds):
@@ -734,11 +824,14 @@ async def solve(session: Any) -> str:
       await session.log(f"verify round {n + 1}: independent reviewer (read-only)")
       review_text = await run_loop(
           _PhaseBridge(session, update_final_message=False),
-          model,
+          _TrackedModel(model, review_budget),
           review_ctx,
           review_budget,
-          ro_toolbox,
+          _TrackedToolbox(ro_toolbox, review_budget),
       )
+      review_usage = _usage_summary(review_budget)
+      if review_usage:
+        await session.log(f"verify round {n + 1}: reviewer {review_usage}")
       review_passed, review_issues = parse_review(review_text)
 
     det_errors = any(i.severity == "error" for i in det_issues)
@@ -758,6 +851,11 @@ async def solve(session: Any) -> str:
       await session.log(f"verify round {n + 1}: fix skipped (insufficient time)")
       break
 
+    top_issues = "; ".join(str(i) for i in all_issues[:3])
+    if len(top_issues) > 300:
+      top_issues = top_issues[:297] + "..."
+    _pin_note(exec_ctx, f"Round {n + 1} verification findings: {top_issues}")
+
     exec_ctx.add_user(combined_fix_prompt(det_issues, review_issues, n + 1))
     fix_budget = _make_phase_budget(
         base_budget,
@@ -769,10 +867,17 @@ async def solve(session: Any) -> str:
     await session.log(f"verify round {n + 1}: targeted fix pass")
     final = await run_loop(
         _PhaseBridge(session, update_final_message=True),
-        model,
+        _TrackedModel(model, fix_budget),
         exec_ctx,
         fix_budget,
-        toolbox,
+        _TrackedToolbox(toolbox, fix_budget),
     )
+    fix_usage = _usage_summary(fix_budget)
+    if fix_usage:
+      await session.log(f"verify round {n + 1}: fix {fix_usage}")
+
+  total_usage = _usage_summary(base_budget)
+  if total_usage:
+    await session.log(f"total {total_usage}")
 
   return writers.final_message(final, toolbox.written)

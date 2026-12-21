@@ -9,7 +9,7 @@ Strategy: **Auto-Recon → Planner → Executor → Dual Verification → Target
 - **Stage 3 — Dual Verification** combines deterministic `ple_core.verify` checks, `.zip` archive integrity checks (readable, non-empty, member list), and an **Independent Reviewer** (read-only tools, fresh context without the Executor's reasoning chain) returning `VERDICT: PASS` or `VERDICT: FAIL`.
 - **Stage 4 — Targeted Fix Loop** (up to `PLE_VERIFY_ROUNDS` rounds) sends combined issues back to the Executor for minimal corrections.
 
-Forward-compatible with P6 upgrades (`Context.set_pinned` and `Budget.sub_budget`) via duck-typing while running cleanly on starter `ple_core`.
+Forward-compatible with P6 upgrades (`Context.set_pinned`, `Context.pin_note`, `Budget.sub_budget`, `Budget.record_usage`, and `Budget.record_call`) via duck-typing while running cleanly on starter `ple_core`.
 
 Ablation flags in `submission.yaml` / env:
 - `PLE_ENABLE_RECON=0|1` (default `1`)

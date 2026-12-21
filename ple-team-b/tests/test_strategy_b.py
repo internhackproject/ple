@@ -180,6 +180,189 @@ def test_p6_duck_typed_pinning_and_sub_budget(tmp_path):
   assert called_args == {"phase_deadline": 123.0, "max_turns": 15, "phase_wrap_up_sec": 30.0}
 
 
+def test_tracked_model_and_toolbox_p6_hooks(tmp_path):
+  # Starter Context & Budget: clean no-op / pass-through
+  starter_ctx = Context("sys", "user")
+  assert harness._pin_note(starter_ctx, "note") is False
+
+  class MockP6Ctx(Context):
+    def __init__(self, system: str, user: str):
+      super().__init__(system, user)
+      self.notes: list[str] = []
+
+    def pin_note(self, text: str) -> None:
+      self.notes.append(text)
+
+  p6_ctx = MockP6Ctx("sys", "user")
+  assert harness._pin_note(p6_ctx, "  check D/C  ") is True
+  assert harness._pin_note(p6_ctx, "   ") is False
+  assert p6_ctx.notes == ["check D/C"]
+
+  class MockP6Budget:
+    def __init__(self):
+      self.calls = 0
+      self.input_tokens = 0
+      self.output_tokens = 0
+      self.cached_tokens = 0
+      self.recorded_calls: list[tuple[str, str, str]] = []
+
+    def record_usage(self, usage: dict[str, int]) -> None:
+      self.calls += 1
+      self.input_tokens += usage.get("input", 0)
+      self.output_tokens += usage.get("output", 0)
+      self.cached_tokens += usage.get("cache_read", 0)
+
+    def record_call(self, name: str, args: str, result: str) -> str:
+      self.recorded_calls.append((name, args, result))
+      return "\n[stall warning]" if len(self.recorded_calls) >= 2 else ""
+
+  class UsageModel:
+    async def chat(self, bridge, messages, tools=None, tool_choice="auto", timeout_sec=None):
+      return Reply(
+          message={"role": "assistant", "content": "ok"},
+          text="ok",
+          tool_calls=[],
+          finish_reason="stop",
+          usage={"input": 120, "output": 30, "cache_read": 50},
+      )
+
+  async def go():
+    bridge = LocalBridge(tmp_path, "task", verbose=False)
+    starter_budget = Budget(bridge, wrap_up_sec=240, max_turns=10)
+    assert harness._usage_summary(starter_budget) == ""
+
+    base_box = Toolbox(bridge)
+    tracked_starter_box = harness._TrackedToolbox(base_box, starter_budget)
+    out, _ = await tracked_starter_box.call("convert_units", '{"value": 1, "from_unit": "m", "to_unit": "cm"}')
+    assert "100" in out and "stall" not in out
+
+    tracked_starter_model = harness._TrackedModel(UsageModel(), starter_budget)
+    r0 = await tracked_starter_model.chat(bridge, [])
+    assert r0.text == "ok"
+
+    p6_budget = MockP6Budget()
+    tracked_model = harness._TrackedModel(UsageModel(), p6_budget)
+    await tracked_model.chat(bridge, [])
+    assert harness._usage_summary(p6_budget) == "tokens(in=120, out=30, cached=50, calls=1)"
+
+    tracked_box = harness._TrackedToolbox(base_box, p6_budget)
+    out1, _ = await tracked_box.call("convert_units", '{"value": 1, "from_unit": "m", "to_unit": "cm"}')
+    out2, _ = await tracked_box.call("convert_units", '{"value": 1, "from_unit": "m", "to_unit": "cm"}')
+    assert "[stall warning]" not in out1
+    assert out2.endswith("\n[stall warning]")
+    assert len(p6_budget.recorded_calls) == 2
+
+  asyncio.run(go())
+
+
+def test_solve_triggers_p6_usage_rollup_stall_and_pin_note(tmp_path, monkeypatch):
+  monkeypatch.setenv("PLE_ENABLE_RECON", "1")
+  monkeypatch.setenv("PLE_ENABLE_PLANNER", "1")
+  monkeypatch.setenv("PLE_ENABLE_REVIEWER", "1")
+  monkeypatch.setenv("PLE_VERIFY_ROUNDS", "1")
+
+  pinned_all: list[dict[str, str]] = []
+  notes_all: list[list[str]] = []
+  budgets_all: list = []
+
+  class FakeP6Context(Context):
+    def __init__(self, system: str, user: str):
+      super().__init__(system, user)
+      self.pinned: dict[str, str] = {}
+      self.notes: list[str] = []
+      pinned_all.append(self.pinned)
+      notes_all.append(self.notes)
+
+    def set_pinned(self, key: str, text: str) -> None:
+      self.pinned[key] = text
+
+    def pin_note(self, text: str) -> None:
+      self.notes.append(text)
+
+  class FakeP6Budget(Budget):
+    def __init__(self, bridge, wrap_up_sec=240, max_turns=100, parent=None):
+      super().__init__(bridge, wrap_up_sec=wrap_up_sec, max_turns=max_turns)
+      self._parent = parent
+      self.calls = 0
+      self.input_tokens = 0
+      self.output_tokens = 0
+      self.cached_tokens = 0
+      self.fail_count = 0
+      budgets_all.append(self)
+
+    def sub_budget(self, *, phase_deadline=None, max_turns=None, phase_wrap_up_sec=None):
+      return FakeP6Budget(self.bridge, self.wrap_up_sec, max_turns or self.max_turns, parent=self)
+
+    def record_usage(self, usage: dict[str, int]) -> None:
+      self.calls += 1
+      self.input_tokens += usage.get("input", 0)
+      self.output_tokens += usage.get("output", 0)
+      self.cached_tokens += usage.get("cache_read", 0)
+      if self._parent is not None:
+        self._parent.record_usage(usage)
+
+    def record_call(self, name: str, args: str, result: str) -> str:
+      if result.startswith("error:"):
+        self.fail_count += 1
+        if self.fail_count >= 2:
+          return "\n[stall warning: repeated failure]"
+      return ""
+
+  seen_stall_nudge = False
+
+  class FakeModel:
+    async def chat(self, bridge, messages, tools=None, tool_choice="auto", timeout_sec=None):
+      nonlocal seen_stall_nudge
+      sys_msg = messages[0]["content"]
+      u = {"input": 100, "output": 20, "cache_read": 10}
+      if "planning a task" in sys_msg:
+        return Reply({"role": "assistant", "content": "PLAN: do task"}, "PLAN: do task", [], "stop", u)
+      if "peer reviewer" in sys_msg:
+        return Reply(
+            {"role": "assistant", "content": "VERDICT: FAIL\n1. [error] output/a.md: add units"},
+            "VERDICT: FAIL\n1. [error] output/a.md: add units",
+            [],
+            "stop",
+            u,
+        )
+      tool_results = [m for m in messages if m["role"] == "tool"]
+      if len(tool_results) < 2:
+        r = _tool_reply(f"c{len(tool_results)}", "nope", {})
+        r.usage = u
+        return r
+      if any("[stall warning: repeated failure]" in m["content"] for m in tool_results):
+        seen_stall_nudge = True
+      return Reply({"role": "assistant", "content": "Done output/a.md"}, "Done output/a.md", [], "stop", u)
+
+  async def fake_recon(session):
+    return "./input/a.csv"
+
+  async def fake_verify(b, checklist, final_message):
+    return []
+
+  monkeypatch.setattr(harness, "Context", FakeP6Context)
+  monkeypatch.setattr(harness, "Budget", FakeP6Budget)
+  monkeypatch.setattr(harness, "make_model", FakeModel)
+  monkeypatch.setattr(harness, "_run_recon", fake_recon)
+  monkeypatch.setattr(harness.verify, "verify", fake_verify)
+
+  bridge = LocalBridge(tmp_path, "Write output/a.md", timeout_sec=3600, verbose=False)
+  asyncio.run(harness.solve(bridge))
+
+  assert seen_stall_nudge is True
+  # Planner pinned workspace_files; Executor pinned workspace_files + deliverables + execution_plan.
+  assert pinned_all[0]["workspace_files"] == "./input/a.csv"
+  assert pinned_all[1]["deliverables"] == "- output/a.md"
+  assert "PLAN: do task" in pinned_all[1]["execution_plan"]
+  # Fix round pinned verification findings note into Executor context.
+  assert any("Round 1 verification findings" in n for n in notes_all[1])
+  # Parent base_budget rolled up all 6 model calls (1 plan + 3 exec + 1 review + 1 fix).
+  root = budgets_all[0]
+  assert root.calls == 6
+  assert root.input_tokens == 600
+  assert any("total tokens(in=600, out=120, cached=60, calls=6)" in line for line in bridge.logs)
+
+
 def test_verify_zip_deliverables(tmp_path):
   async def go():
     bridge = LocalBridge(tmp_path, "task", verbose=False)
