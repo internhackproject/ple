@@ -5,6 +5,7 @@
 <!-- Total ≤ 2,000 words. Each section has one owner; keep to its word budget. -->
 
 ## Headline (~100 words) — owner: Gazal (P10)
+Team A developed an improved single-agent engineering harness designed to produce more reliable and verifiable engineering deliverables. Building on the baseline, we introduced structured task planning, discipline-specific engineering checks, smarter verification with targeted corrections, and final deliverable validation. These improvements aim to make the agent's workflow more systematic, reduce avoidable errors, and ensure that generated outputs meet task requirements. Our approach focuses on strengthening the existing agent through targeted improvements rather than adding unnecessary multi-agent complexity. Controlled evaluations are used to assess the impact of these changes on task performance, efficiency, and output quality.
 
 ## Architecture + Fig 1 (~250 words) — owner: Piyush (P1)
 
