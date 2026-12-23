@@ -135,86 +135,53 @@ def test_phase_budget_limits(tmp_path):
 
 
 def test_p6_duck_typed_pinning_and_sub_budget(tmp_path):
-  # Starter Context has no set_pinned -> returns False
-  starter_ctx = Context("sys", "user")
-  assert harness._pin_context(starter_ctx, "workspace_files", "a.csv") is False
+  # Minimal dummy without P6 methods -> safe fallback
+  class BareContext:
+    pass
 
-  # Mock P6 Context with set_pinned -> returns True and stores value
-  class MockP6Context(Context):
-    def __init__(self, system: str, user: str):
-      super().__init__(system, user)
-      self.pinned: dict[str, str] = {}
+  assert harness._pin_context(BareContext(), "workspace_files", "a.csv") is False
 
-    def set_pinned(self, key: str, text: str) -> None:
-      self.pinned[key] = text
-
-  p6_ctx = MockP6Context("sys", "user")
+  # Real P6 Context with set_pinned -> returns True and injects into render()[0]
+  p6_ctx = Context("sys", "user")
   assert harness._pin_context(p6_ctx, "workspace_files", "a.csv") is True
-  assert p6_ctx.pinned["workspace_files"] == "a.csv"
+  assert "a.csv" in p6_ctx.render()[0]["content"]
   assert harness._pin_context(p6_ctx, "empty", "   ") is False
 
   bridge = LocalBridge(tmp_path, "task", timeout_sec=3600, verbose=False)
-  starter_budget = Budget(bridge, wrap_up_sec=240, max_turns=100)
+
+  class BareBudget:
+    pass
+
   fallback = harness._make_phase_budget(
-      starter_budget, bridge, phase_deadline=None, wrap_up_sec=240, max_turns=10
+      BareBudget(), bridge, phase_deadline=None, wrap_up_sec=240, max_turns=10
   )
   assert isinstance(fallback, harness._PhaseBudget)
   assert fallback.max_turns == 10
 
-  called_args: dict = {}
-
-  class MockP6Budget(Budget):
-    def sub_budget(self, *, phase_deadline=None, max_turns=None, phase_wrap_up_sec=None):
-      called_args.update(
-          phase_deadline=phase_deadline,
-          max_turns=max_turns,
-          phase_wrap_up_sec=phase_wrap_up_sec,
-      )
-      return "child-budget"
-
-  p6_budget = MockP6Budget(bridge, wrap_up_sec=240, max_turns=100)
+  # Real P6 Budget uses sub_budget natively
+  p6_budget = Budget(bridge, wrap_up_sec=240, max_turns=100)
   child = harness._make_phase_budget(
-      p6_budget, bridge, phase_deadline=123.0, wrap_up_sec=240, max_turns=15, phase_wrap_up_sec=30.0
+      p6_budget, bridge, phase_deadline=time.monotonic() + 300, wrap_up_sec=240, max_turns=15, phase_wrap_up_sec=30.0
   )
-  assert child == "child-budget"
-  assert called_args == {"phase_deadline": 123.0, "max_turns": 15, "phase_wrap_up_sec": 30.0}
+  assert isinstance(child, Budget) and not isinstance(child, harness._PhaseBudget)
+  assert child.max_turns == 15
 
 
 def test_tracked_model_and_toolbox_p6_hooks(tmp_path):
-  # Starter Context & Budget: clean no-op / pass-through
-  starter_ctx = Context("sys", "user")
-  assert harness._pin_note(starter_ctx, "note") is False
+  # Minimal dummies without P6 methods -> clean no-op / pass-through
+  class BareContext:
+    pass
 
-  class MockP6Ctx(Context):
-    def __init__(self, system: str, user: str):
-      super().__init__(system, user)
-      self.notes: list[str] = []
+  class BareBudget:
+    pass
 
-    def pin_note(self, text: str) -> None:
-      self.notes.append(text)
+  assert harness._pin_note(BareContext(), "note") is False
 
-  p6_ctx = MockP6Ctx("sys", "user")
+  # Real P6 Context.pin_note
+  p6_ctx = Context("sys", "user")
   assert harness._pin_note(p6_ctx, "  check D/C  ") is True
   assert harness._pin_note(p6_ctx, "   ") is False
-  assert p6_ctx.notes == ["check D/C"]
-
-  class MockP6Budget:
-    def __init__(self):
-      self.calls = 0
-      self.input_tokens = 0
-      self.output_tokens = 0
-      self.cached_tokens = 0
-      self.recorded_calls: list[tuple[str, str, str]] = []
-
-    def record_usage(self, usage: dict[str, int]) -> None:
-      self.calls += 1
-      self.input_tokens += usage.get("input", 0)
-      self.output_tokens += usage.get("output", 0)
-      self.cached_tokens += usage.get("cache_read", 0)
-
-    def record_call(self, name: str, args: str, result: str) -> str:
-      self.recorded_calls.append((name, args, result))
-      return "\n[stall warning]" if len(self.recorded_calls) >= 2 else ""
+  assert "check D/C" in p6_ctx.render()[0]["content"]
 
   class UsageModel:
     async def chat(self, bridge, messages, tools=None, tool_choice="auto", timeout_sec=None):
@@ -228,29 +195,31 @@ def test_tracked_model_and_toolbox_p6_hooks(tmp_path):
 
   async def go():
     bridge = LocalBridge(tmp_path, "task", verbose=False)
-    starter_budget = Budget(bridge, wrap_up_sec=240, max_turns=10)
-    assert harness._usage_summary(starter_budget) == ""
+    bare_budget = BareBudget()
+    assert harness._usage_summary(bare_budget) == ""
 
     base_box = Toolbox(bridge)
-    tracked_starter_box = harness._TrackedToolbox(base_box, starter_budget)
-    out, _ = await tracked_starter_box.call("convert_units", '{"value": 1, "from_unit": "m", "to_unit": "cm"}')
+    tracked_bare_box = harness._TrackedToolbox(base_box, bare_budget)
+    out, _ = await tracked_bare_box.call("convert_units", '{"value": 1, "from_unit": "m", "to_unit": "cm"}')
     assert "100" in out and "stall" not in out
 
-    tracked_starter_model = harness._TrackedModel(UsageModel(), starter_budget)
-    r0 = await tracked_starter_model.chat(bridge, [])
+    tracked_bare_model = harness._TrackedModel(UsageModel(), bare_budget)
+    r0 = await tracked_bare_model.chat(bridge, [])
     assert r0.text == "ok"
 
-    p6_budget = MockP6Budget()
+    # Real P6 Budget: usage tracking + STALL_THRESHOLD=3 nudge on repeated errors
+    p6_budget = Budget(bridge, wrap_up_sec=240, max_turns=10)
     tracked_model = harness._TrackedModel(UsageModel(), p6_budget)
     await tracked_model.chat(bridge, [])
     assert harness._usage_summary(p6_budget) == "tokens(in=120, out=30, cached=50, calls=1)"
 
     tracked_box = harness._TrackedToolbox(base_box, p6_budget)
-    out1, _ = await tracked_box.call("convert_units", '{"value": 1, "from_unit": "m", "to_unit": "cm"}')
-    out2, _ = await tracked_box.call("convert_units", '{"value": 1, "from_unit": "m", "to_unit": "cm"}')
-    assert "[stall warning]" not in out1
-    assert out2.endswith("\n[stall warning]")
-    assert len(p6_budget.recorded_calls) == 2
+    out1, _ = await tracked_box.call("read_file", '{"path": "missing.txt"}')
+    out2, _ = await tracked_box.call("read_file", '{"path": "missing.txt"}')
+    out3, _ = await tracked_box.call("read_file", '{"path": "missing.txt"}')
+    assert "[stall warning:" not in out1
+    assert "[stall warning:" not in out2
+    assert "[stall warning:" in out3
 
   asyncio.run(go())
 
@@ -367,21 +336,26 @@ def test_dynamic_p7_engineering_tool_hints(tmp_path):
   bridge = LocalBridge(tmp_path, "Inspect model.ifc and check beam.", verbose=False)
   checklist = Checklist(deliverables=["output/report.md"], formats=["md"], discipline="structural")
 
-  # Starter Toolbox lacks run_python and ifc_query -> zero extra noise.
-  starter_box = Toolbox(bridge)
-  assert harness._format_engineering_tools(starter_box, "planner") == ""
-  assert harness._format_engineering_tools(starter_box, "executor") == ""
-  assert harness._format_engineering_tools(starter_box, "reviewer") == ""
-  assert "run_python" not in harness.planner_system_prompt(bridge, checklist, starter_box)
-  assert "ifc_query" not in harness.executor_system_prompt(bridge, checklist, starter_box)
-  assert "run_python" not in harness.reviewer_system_prompt(bridge, checklist, starter_box)
+  # Dummy Toolbox without run_python / ifc_query -> zero extra noise.
+  class BareToolbox:
+    specs = [
+        {"type": "function", "function": {"name": "bash"}},
+        {"type": "function", "function": {"name": "read_file"}},
+    ]
 
-  # Simulated P7 Toolbox with run_python and ifc_query (also wrapped by _ReadOnlyToolbox).
+    def prompt_section(self) -> str:
+      return ""
+
+  bare_box = BareToolbox()
+  assert harness._format_engineering_tools(bare_box, "planner") == ""
+  assert harness._format_engineering_tools(bare_box, "executor") == ""
+  assert harness._format_engineering_tools(bare_box, "reviewer") == ""
+  assert "run_python" not in harness.planner_system_prompt(bridge, checklist, bare_box)
+  assert "ifc_query" not in harness.executor_system_prompt(bridge, checklist, bare_box)
+  assert "run_python" not in harness.reviewer_system_prompt(bridge, checklist, bare_box)
+
+  # Real P7 Toolbox now includes run_python and ifc_query natively.
   p7_box = Toolbox(bridge)
-  p7_box.specs = p7_box.specs + [
-      {"type": "function", "function": {"name": "run_python"}},
-      {"type": "function", "function": {"name": "ifc_query"}},
-  ]
   ro_p7_box = harness._ReadOnlyToolbox(p7_box)
 
   plan_prompt = harness.planner_system_prompt(bridge, checklist, ro_p7_box)
@@ -483,7 +457,7 @@ def test_solve_recon_planner_executor_reviewer_fix_and_pass(tmp_path, monkeypatc
       if "planning a task" in sys_msg:
         observed["calls"].append("planner")
         observed["planner_tools"].append(tool_names)
-        observed["planner_user"].append(messages[1]["content"])
+        observed["planner_user"].append(sys_msg + "\n" + messages[1]["content"])
         return _text_reply("PLAN: write output/result.zip containing result.md with value 42 kN.")
 
       if "peer reviewer" in sys_msg:
@@ -499,14 +473,14 @@ def test_solve_recon_planner_executor_reviewer_fix_and_pass(tmp_path, monkeypatc
       # Executor phase
       observed["calls"].append("executor")
       if not observed["executor_user"]:
-        observed["executor_user"].append(messages[1]["content"])
+        observed["executor_user"].append(sys_msg + "\n" + messages[1]["content"])
       has_fix_prompt = any(
           m["role"] == "user" and "A check of your work found these problems:" in str(m.get("content"))
           for m in messages
       )
       exec_tool_results = [m for m in messages if m["role"] == "tool"]
       if not exec_tool_results:
-        assert "PLAN: write output/result.zip" in messages[1]["content"]
+        assert "PLAN: write output/result.zip" in (sys_msg + "\n" + messages[1]["content"])
         return _tool_reply(
             "c1", "write_file", {"path": "output/result.md", "content": "Value = 42 kN"}
         )
