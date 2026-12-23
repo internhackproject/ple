@@ -363,6 +363,39 @@ def test_solve_triggers_p6_usage_rollup_stall_and_pin_note(tmp_path, monkeypatch
   assert any("total tokens(in=600, out=120, cached=60, calls=6)" in line for line in bridge.logs)
 
 
+def test_dynamic_p7_engineering_tool_hints(tmp_path):
+  bridge = LocalBridge(tmp_path, "Inspect model.ifc and check beam.", verbose=False)
+  checklist = Checklist(deliverables=["output/report.md"], formats=["md"], discipline="structural")
+
+  # Starter Toolbox lacks run_python and ifc_query -> zero extra noise.
+  starter_box = Toolbox(bridge)
+  assert harness._format_engineering_tools(starter_box, "planner") == ""
+  assert harness._format_engineering_tools(starter_box, "executor") == ""
+  assert harness._format_engineering_tools(starter_box, "reviewer") == ""
+  assert "run_python" not in harness.planner_system_prompt(bridge, checklist, starter_box)
+  assert "ifc_query" not in harness.executor_system_prompt(bridge, checklist, starter_box)
+  assert "run_python" not in harness.reviewer_system_prompt(bridge, checklist, starter_box)
+
+  # Simulated P7 Toolbox with run_python and ifc_query (also wrapped by _ReadOnlyToolbox).
+  p7_box = Toolbox(bridge)
+  p7_box.specs = p7_box.specs + [
+      {"type": "function", "function": {"name": "run_python"}},
+      {"type": "function", "function": {"name": "ifc_query"}},
+  ]
+  ro_p7_box = harness._ReadOnlyToolbox(p7_box)
+
+  plan_prompt = harness.planner_system_prompt(bridge, checklist, ro_p7_box)
+  exec_prompt = harness.executor_system_prompt(bridge, checklist, p7_box)
+  rev_prompt = harness.reviewer_system_prompt(bridge, checklist, ro_p7_box)
+
+  assert "`run_python`: use only for read-only data inspection" in plan_prompt
+  assert "`ifc_query`" in plan_prompt
+  assert "`run_python`: use for reproducible engineering calculations" in exec_prompt
+  assert "`ifc_query`" in exec_prompt
+  assert "`run_python`: use to independently recompute" in rev_prompt
+  assert "`ifc_query`" in rev_prompt
+
+
 def test_verify_zip_deliverables(tmp_path):
   async def go():
     bridge = LocalBridge(tmp_path, "task", verbose=False)

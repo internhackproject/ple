@@ -430,7 +430,7 @@ paths. Flag any missing or ambiguous data without inventing values.
 governing equations, Python calculation scripts to build, and optimization objectives (if any).
 5. **Independent Verification Criteria**: Specific sanity bounds, equilibrium/conservation \
 checks, unit conversions, and deliverable-integrity checks the reviewer should run afterwards.
-{deliverables}{mcp}"""
+{extra_tools}{deliverables}{mcp}"""
 
 EXECUTOR_SYSTEM = """You are an experienced, licensed {discipline} engineer executing a task \
 in a Linux container with no internet access. Your tools act inside it; bash starts in {workdir}. \
@@ -451,7 +451,7 @@ When done, reply without calling a tool: a concise engineering summary naming ev
 its exact path, key results with units, hard-constraint status, and any limitations.
 
 {playbook}
-{deliverables}{mcp}"""
+{extra_tools}{deliverables}{mcp}"""
 
 REVIEWER_SYSTEM = """You are an independent senior licensed {discipline} peer reviewer checking \
 another engineer's completed work in a Linux container with no internet access. Your tools are \
@@ -476,7 +476,7 @@ exact file path, section, and discrepancy, e.g.:
   VERDICT: FAIL
   1. [error] output/report.docx: D/C ratio reported as 0.72, recomputed value is 0.91.
   2. [warning] final_message: missing summary of unit basis.
-{deliverables}{mcp}"""
+{extra_tools}{deliverables}{mcp}"""
 
 
 def _format_deliverables(checklist: Checklist) -> str:
@@ -489,10 +489,39 @@ def _format_deliverables(checklist: Checklist) -> str:
   )
 
 
+def _format_engineering_tools(toolbox: Any, role: str) -> str:
+  """Adds concise guidance for P7 engineering tools when present in `toolbox.specs`."""
+  names = {s.get("function", {}).get("name") for s in getattr(toolbox, "specs", [])}
+  hints: list[str] = []
+  if "run_python" in names:
+    if role == "planner":
+      hints.append(
+          "- `run_python`: use only for read-only data inspection (do not create or modify files)."
+      )
+    elif role == "reviewer":
+      hints.append(
+          "- `run_python`: use to independently recompute key engineering numbers, unit checks, "
+          "and hard constraints (do not create or modify files)."
+      )
+    else:
+      hints.append(
+          "- `run_python`: use for reproducible engineering calculations and programmatic "
+          "constraint checks."
+      )
+  if "ifc_query" in names:
+    hints.append(
+        "- `ifc_query`: use to inspect `.ifc` BIM models (`summary`, `count`, `list`, `search`, `get`)."
+    )
+  if not hints:
+    return ""
+  return "\nAdditional engineering tools available:\n" + "\n".join(hints) + "\n"
+
+
 def planner_system_prompt(session: Any, checklist: Checklist, toolbox: Any) -> str:
   return PLANNER_SYSTEM.format(
       discipline=checklist.discipline if checklist.discipline != "general" else "professional",
       workdir=session.workdir,
+      extra_tools=_format_engineering_tools(toolbox, "planner"),
       deliverables=_format_deliverables(checklist),
       mcp=toolbox.prompt_section(),
   )
@@ -503,6 +532,7 @@ def executor_system_prompt(session: Any, checklist: Checklist, toolbox: Any) -> 
       discipline=checklist.discipline if checklist.discipline != "general" else "professional",
       workdir=session.workdir,
       playbook=playbooks.playbook(checklist.discipline),
+      extra_tools=_format_engineering_tools(toolbox, "executor"),
       deliverables=_format_deliverables(checklist),
       mcp=toolbox.prompt_section(),
   )
@@ -512,6 +542,7 @@ def reviewer_system_prompt(session: Any, checklist: Checklist, toolbox: Any) -> 
   return REVIEWER_SYSTEM.format(
       discipline=checklist.discipline if checklist.discipline != "general" else "professional",
       workdir=session.workdir,
+      extra_tools=_format_engineering_tools(toolbox, "reviewer"),
       deliverables=_format_deliverables(checklist),
       mcp=toolbox.prompt_section(),
   )
