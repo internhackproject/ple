@@ -31,6 +31,30 @@ We chose one agent over several for lower cost and a single, readable trajectory
 
 ## Insight and failure analysis + Fig 3 (~500 words) — owner: Vansh (P8), with Roshni (P3)
 
+Our main finding is that **delivering every file is not the same as solving the task**. The evidence is one real run, the three-task baseline of 15 December, plus a controlled test of the verifier. Our repository holds that run's scores but not its transcripts, so we cannot say which step went wrong.
+
+**What failed.** All three tasks wrote every deliverable and ended normally, yet scored 0.062, 0.188 and 0.468 (Fig 3a). `wind-diaphragm-shear` is graded by code alone, so judge opinion cannot explain its 0.062: the files arrived, but their contents failed the checks. The six-hour clock was not the limit either: the runs ended after 216–984 seconds, under 5% of it. We did not record whether any reached our 400-turn cap.
+
+**Why.** We see two causes in our own design:
+- *Nothing tested the engineering.* The verifier looked at files, and the harness stops when it reports no issues, so a complete but wrong package passes. The weak development model probably contributed too; one run cannot separate the two.
+- *The verifier had blind spots.* It did not recognise `.zip`, the format 12 of the 29 development tasks deliver, including two of our three. A missing archive would have gone unreported.
+
+**What verification catches.** The current verifier looks inside files: it checks the members of archives, parses JSON and Python without running them, and reports blank documents. Each message names the file and the problem, and goes back to the agent to fix. Files the verifier cannot judge are only logged, so they never cost a fix round.
+
+To measure this, we gave the baseline and current verifiers the same small files in seven formats, then broke them on purpose (Fig 3b). Of 25 missing, empty, truncated or blank files, the baseline verifier flagged 16 and the current one 24. The one miss was a CSV cut in half, which is still a readable CSV. Neither version flagged any of the seven valid files.
+
+**What it cannot catch.** We also multiplied the design moment by ten in all seven formats. Both verifiers passed every file. Better file checks therefore close a real gap, but not the one that cost the baseline its points, since those files had all been delivered.
+
+**Insights.**
+1. "Delivered" and "correct" need separate checks, and we have automated only the first.
+2. A verifier should say what it did not check; ours missed archives silently.
+3. With over 95% of the time unused, there is room for a second, independent calculation.
+
+**Limitations.** Three tasks, run once each on a development-only model, cannot support general claims. We designed the faults ourselves, so 24 of 25 describes that test, not how often real agents make such mistakes. We have not re-run the tasks with the current verifier, so **we claim no score improvement**. The next step is to re-run the agent's own calculation scripts and compare their results with the delivered numbers.
+
+![Fig 3: Baseline scores and verifier fault injection](fig3_failure_analysis.png)
+*Fig 3: (a) Each baseline task delivered every file, yet none scored above 0.47. (b) The current verifier flags more broken files than the baseline one, but neither notices a wrong number.*
+
 ## Task walkthrough vs. a licensed engineer (~450 words) — owner: Roshni (P3)
 
 ## Cross-model comparison (~250 words) — owner: Gazal (P10)
