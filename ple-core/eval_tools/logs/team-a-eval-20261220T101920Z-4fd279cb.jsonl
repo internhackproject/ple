@@ -1,0 +1,1 @@
+{"event": "run_summary", "run_id": "team-a-eval-20261220T101920Z-4fd279cb", "timestamp": "2026-12-20T10:19:20Z", "team": "team-a", "tasks_evaluated": 0, "score_stats": {"count": 0, "mean_score": 0.0, "min_score": 0.0, "max_score": 0.0, "pass_rate_1_0": 0.0, "pass_rate_0_5": 0.0}, "failure_stats": {"total_failures": 0, "by_label": {}, "by_component": {}}}
