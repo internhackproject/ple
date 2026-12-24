@@ -519,3 +519,13 @@ def test_blank_xlsm_and_many_cell_errors(tmp_path):
   assert "every cell is blank" in issues[0].message
   issues, _ = check(tmp_path, {"output/a.xlsx": make_xlsx({f"A{n}": "#REF!" for n in range(1, 9)})})
   assert "and 3 more" in issues[0].message and "A6" not in issues[0].message
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Write to `/data/job/output/s.zip`.\nWrite a first version of `output/s.zip` early.", ["/data/job/output/s.zip"]),
+    ("Create `output/s.zip`. It is graded at /data/job/output/s.zip", ["/data/job/output/s.zip"]),
+    ("Save /data/job/output/a.md and /data/other/output/a.md", ["/data/job/output/a.md", "/data/other/output/a.md"]),
+    ("Save /data/job/output/a.md and output/b.md", ["/data/job/output/a.md", "output/b.md"]),
+])
+def test_short_and_full_path_of_one_file_are_one_deliverable(text, expected):
+  assert verify.extract_checklist(text).deliverables == expected

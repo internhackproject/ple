@@ -162,6 +162,11 @@ def extract_checklist(instruction: str) -> Checklist:
           path = f"{folder}/{path}"
         if path not in deliverables:
           deliverables.append(path)
+  # "/data/job/output/s.zip" and later "output/s.zip" are one file. The agent may start in
+  # another folder, where the short path would look missing, so the full path wins.
+  full = [p for p in deliverables if p.startswith("/")]
+  deliverables = [p for p in deliverables
+                  if p in full or not any(f.endswith("/" + p.removeprefix("./")) for f in full)]
   text = instruction.lower()
   formats = [f for f in FORMATS if re.search(r"\b\.?%s\b" % f, text)]
   reqs = [m.group(0).strip() for m in re.finditer(r"(?m)^\s*(?:\d+[.)]|[-*•])\s+.+$", instruction)]
