@@ -1056,11 +1056,11 @@ class MCPClient:
     for key, value in reply["headers"].items():
       if key.lower() == "mcp-session-id":
         self.headers["Mcp-Session-Id"] = value
-    if notify:
-      return None
     body = reply["body"].decode("utf-8", "replace")
     if reply["status"] >= 400:
       raise MCPError(f"{method}: HTTP {reply['status']}: {body[:300]!r}")
+    if notify:
+      return None
     for answer in self.messages(body):
       if answer.get("id") == message["id"]:
         if "error" in answer:
