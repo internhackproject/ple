@@ -1,0 +1,9 @@
+label,run,model,task,score,status,kind,seconds,input_tokens,cache_tokens,output_tokens
+team-a-dryrun,team-a-team-a-dryrun-20261220T102516Z-819ae11c,google-cloud/gemini-3.8-flash,wind-diaphragm-shear,0.0,error,local,10.593,,,
+team-a-dryrun,team-a-team-a-dryrun-20261220T102516Z-819ae11c,google-cloud/gemini-3.8-flash,eor-review-corrections,0.0,error,local,0.719,,,
+team-a-dryrun,team-a-team-a-dryrun-20261220T102516Z-819ae11c,google-cloud/gemini-3.8-flash,foundation-strategy,0.0,error,local,0.735,,,
+team-a-dryrun,team-a-team-a-dryrun-20261220T102516Z-819ae11c,google-cloud/gemini-3.8-flash,footing-settlement-verification,0.0,error,local,0.875,,,
+team-a-dryrun,team-a-team-a-dryrun-20261220T102516Z-819ae11c,google-cloud/gemini-3.8-flash,lv-cable-sizing,0.0,error,local,0.796,,,
+team-a-dryrun,team-a-team-a-dryrun-20261220T102516Z-819ae11c,google-cloud/gemini-3.8-flash,mv-conveyance-study,0.0,error,local,0.766,,,
+team-a-dryrun,team-a-team-a-dryrun-20261220T102516Z-819ae11c,google-cloud/gemini-3.8-flash,data-hall-mep-routing,0.0,error,local,0.797,,,
+team-a-dryrun,team-a-team-a-dryrun-20261220T102516Z-819ae11c,google-cloud/gemini-3.8-flash,fire-test-validation-memo,0.0,error,local,0.75,,,
