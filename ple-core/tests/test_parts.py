@@ -959,3 +959,19 @@ def test_csv_reader_binary_content():
 
     assert doc.kind == "binary"
     assert "could not parse" in doc.note.lower()
+
+
+def test_read_document_tells_the_model_every_format_it_can_read():
+  """A reader the tool description leaves out is one the model never uses."""
+  import inspect
+  import re
+
+  from ple_core.tools import BASE_TOOLS
+
+  spec = next(t["function"] for t in BASE_TOOLS if t["function"]["name"] == "read_document")
+  source = inspect.getsource(readers.parse_bytes)
+  handled = set(re.findall(r'"(\.[a-z0-9]+)"', source)) - {".xlsm"}  # same reader as .xlsx
+  assert {".pdf", ".dxf", ".ifc"} <= handled  # the pattern above still finds them
+  missing = sorted(e for e in handled if not re.search(re.escape(e) + r"\b", spec["description"]))
+  assert not missing, f"add {missing} to read_document's description"
+  assert "OCR" in spec["description"] and ".png" in spec["description"]
