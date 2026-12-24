@@ -1,6 +1,6 @@
 # From code freeze to a submitted entry (owner: P1)
 
-Both teams follow these steps, each in its **own** submission repo. Kaggle closes on **6 Jan 2027, 5:29 AM IST**; aim to submit on 4 Jan.
+Both teams follow these steps, each in its **own** submission repo. Team A's is `BlackCoffeeCode/ple-team-a` (private). Kaggle closes on **6 Jan 2027, 5:29 AM IST**; aim to submit on 4 Jan.
 
 Based on the competition's Overview page and the organizers' [FAQ](https://www.kaggle.com/competitions/physical-engineerings-last-exam/discussion/771070) (read on 24 Dec 2026). Check both again before submitting.
 
@@ -19,9 +19,11 @@ What fits: a paid key with training off, or an open-weight model we host. Not al
 git switch main && git pull                                        # in the shared repo
 python ple-core/scripts/sync_core.py ple-team-a                    # commit if this changes anything
 python ple-core/scripts/check_entry.py ple-team-a --mock           # must pass every stage
-git clone https://github.com/internhackproject/ple-team-a.git ../ple-team-a
+git clone https://github.com/BlackCoffeeCode/ple-team-a.git ../ple-team-a
 python ple-core/scripts/publish_entry.py ple-team-a ../ple-team-a  # then commit in ../ple-team-a
 ```
+
+**Don't create a private submission repo inside the `internhackproject` organization.** All 10 members can read every repo there, so the other team would see it, and the rules ban sharing code privately between teams. Use a personal account and add only your own team.
 
 Set the **target** model in the shared repo's `ple-team-a/submission.yaml` before copying.
 
