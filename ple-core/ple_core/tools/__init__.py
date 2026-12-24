@@ -120,7 +120,7 @@ class Toolbox:
       return f"error: the arguments are not a JSON object ({exc}); send the call again", "{}"
     try:
       return clip(await self._run(name, args)), canonical
-    except (taskbridge.TaskError, KeyError, ValueError, TypeError) as exc:
+    except (taskbridge.TaskError, taskbridge.MCPError, KeyError, ValueError, TypeError) as exc:
       return f"error: {type(exc).__name__}: {exc}", canonical
     except taskbridge.Cancelled:
       raise
