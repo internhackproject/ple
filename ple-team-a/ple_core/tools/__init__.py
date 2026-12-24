@@ -39,11 +39,14 @@ BASE_TOOLS = [
     tool("bash", "Run a bash command in the task container (fresh subshell each time: cd and export do not "
          "persist). Returns exit code and output. Use python3 for calculations.",
          {"command": "string"}, {"timeout_sec": {"type": "integer", "description": "default 120, max 600"}}),
-    tool("read_file", "Read a text file. For PDF, Word or Excel files use read_document.",
+    tool("read_file", "Read a text file as is. For documents, drawings, models and images use read_document.",
          {"path": "string"}, {"offset": {"type": "integer", "description": "first character, default 0"}}),
     tool("write_file", "Create or overwrite a text file (parent folders are created).",
          {"path": "string", "content": "string"}),
-    tool("read_document", "Read a PDF, .docx, .xlsx or .csv file as text and tables.",
+    tool("read_document", "Read an engineering file as text and tables. Documents: .pdf, .docx, .xlsx, .xls, .csv, "
+         ".eml, .sec (specifications). Drawings and 3D models: .dxf, .ifc, .fcstd, .ply. Lighting and energy "
+         "data: .ies, .idf. "
+         "Images (.png, .jpg, .tif, ...) and scanned PDF pages are read with OCR: text only, not the drawn geometry.",
          {"path": "string"}, {"pages": {"type": "string", "description": "PDF pages, e.g. '1-3,7'"} }),
     tool("write_document", "Write a deliverable from Markdown. The format follows the extension: .docx and .pdf "
          "get headings, lists and tables; .xlsx gets one sheet per '## heading' from Markdown tables or CSV "

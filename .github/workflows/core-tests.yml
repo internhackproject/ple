@@ -23,6 +23,14 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Unit, contract, protocol and end-to-end tests
         run: pytest -q
+      - name: Eval tooling tests
+        run: pytest -q eval_tools/tests
+      - name: Team strategy tests
+        run: |
+          for tests in ../ple-team-*/tests; do
+            [ -d "$tests" ] || continue
+            (cd "$tests/.." && pytest -q tests)
+          done
       - name: Dry run on the core template
         run: python examples/dry_run.py
       - name: Dry run on each team entry

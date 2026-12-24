@@ -1,5 +1,7 @@
 # Running the dev set on a Google Cloud VM (owner: P1)
 
+> **We use Azure instead: see [AZURE_VM.md](AZURE_VM.md).** Google Cloud's free trial asks for a prepayment in India, and the organizers confirmed that no Google Cloud billing is needed. These steps were never run.
+
 Our laptops can't run the dev tasks: each task needs 8–16 GB of memory and an x86_64 (Intel/AMD) machine. A Google Cloud VM can, and the same project serves the `google-cloud/<id>` models we must submit with.
 
 ## 1. Account and project (you, once, in a browser)

@@ -1,15 +1,20 @@
-# Replace each @handle with the owner's GitHub username, then uncomment.
-# * @piyush-handle
-# /ple-core/ple_core/bridge.py           @p1-handle
-# /ple-core/ple_core/model_client.py     @p1-handle
-# /ple-core/ple_core/types.py            @p1-handle
-# /ple-core/ple_core/loop.py             @p2-handle @p10-handle
-# /ple-core/ple_core/readers/            @p3-handle
-# /ple-core/ple_core/playbooks/          @p4-handle
-# /ple-core/eval_tools/                  @p5-handle
-# /ple-core/ple_core/context.py          @p6-handle
-# /ple-core/ple_core/tools/              @p7-handle
-# /ple-core/ple_core/verify/             @p8-handle
-# /ple-core/ple_core/writers/            @p9-handle
-# /ple-core/tests/test_contracts.py      @p1-handle @p2-handle @p10-handle
-# /ple-team-a/                  @p1-handle @p2-handle
+# GitHub asks these people to review PRs that touch their part. The last matching line wins.
+*                                      @BlackCoffeeCode
+
+# Shared core: one owner per part
+/ple-core/ple_core/loop.py             @SumitO59 @gazal-162
+/ple-core/ple_core/readers/            @Roshae276
+/ple-core/ple_core/playbooks/          @sania2024-cell
+/ple-core/eval_tools/                  @HarshitKamriya
+/ple-core/ple_core/context.py          @IshikaAwasthi04
+/ple-core/ple_core/tools/              @ashmithapalreddy
+/ple-core/ple_core/verify/             @vanshsaini48
+/ple-core/ple_core/writers/            @Aalikhya
+/ple-core/tests/test_contracts.py      @BlackCoffeeCode @SumitO59 @gazal-162
+
+# Team entries: the strategy lead owns the folder, P1 owns the kit files
+/ple-team-a/                           @gazal-162 @BlackCoffeeCode
+/ple-team-b/                           @SumitO59
+/ple-team-*/serve.py                   @BlackCoffeeCode
+/ple-team-*/submission.yaml            @BlackCoffeeCode
+/ple-team-*/ple_core/                  @BlackCoffeeCode

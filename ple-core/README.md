@@ -52,7 +52,7 @@ python examples/dry_run.py     # runs serve.py over the real WebSocket protocol 
 
 The dry run starts the real `serve.py`, connects a fake evaluator (`examples/fake_evaluator.py`) and uses a scripted model (`ple_core/testing.py`), so you can test your part end to end in seconds.
 
-To try a **real model** for free, use a Google AI Studio key (local runs only; never commit it):
+To try a **real model** on the toy task, use a Google AI Studio key (never commit it). Don't use a *free* AI Studio key on the real dev tasks: the organizers require training and data sharing to be off, and the free tier can't turn them off.
 
 ```bash
 export OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
@@ -72,6 +72,11 @@ uv run python eval/run.py ../ple-team-a --tasks <id>,<id>
 
 See `eval_tools/README.md` for turning runs into the writeup figures.
 
+## Running on the VM and submitting
+
+- [docs/AZURE_VM.md](docs/AZURE_VM.md): run dev tasks on our Azure VM, which switches itself off afterwards.
+- [docs/FINAL_RUN.md](docs/FINAL_RUN.md): from code freeze to a submitted entry.
+
 ## Team repos
 
 ```bash
@@ -84,7 +89,8 @@ Never edit `ple_core/` inside a team repo; change it here by pull request, then 
 ## Rules we must not break
 
 - Never read the dev-set graders, reference files or our own `artifacts/` from the harness, and never branch on a specific task.
-- `artifacts/` are produced only by `eval/run.py` with the model named in `submission.yaml`. Never edit them by hand.
+- `artifacts/` are produced only by `eval/run.py`. Never edit them by hand. If a different model made them, the writeup must name it.
+- Never share code privately between the two teams: anything both teams use lives in this public repo.
 - No API keys in any repo. The harness talks only to the model endpoint (no web search, no other hosts).
 
 ## License
